@@ -1389,6 +1389,35 @@ module Commands = struct
         $ Cli.Flags.check_invariants
         $ Cli.Flags.autotest)
 
+  let ruby options includes stdlib output optimize check_invariants autotest =
+    let options = fix_trace options in
+    let prg, type_ordering, _ren_ctx =
+      Passes.scalc options ~includes ~stdlib ~optimize ~check_invariants
+        ~autotest ~closure_conversion:false ~keep_special_ops:true
+        ~dead_value_assignment:false ~no_struct_literals:false
+        ~keep_module_names:true ~monomorphize_types:false ~expand_ops:false
+        ~renaming:(Some Scalc.To_ruby.renaming)
+    in
+    Message.debug "Compiling program into Ruby...";
+    get_output_format options output
+      ~ext:(if Global.options.gen_external then "template.rb" else "rb")
+    @@ fun output_file fmt ->
+    Scalc.To_ruby.format_program output_file fmt prg type_ordering
+
+  let ruby_cmd =
+    Cmd.v
+      (Cmd.info "ruby" ~man:Cli.man_base
+         ~doc:"Generates a Ruby translation of the Catala program.")
+      Term.(
+        const ruby
+        $ Cli.Flags.Global.options
+        $ Cli.Flags.include_dirs
+        $ Cli.Flags.stdlib_dir
+        $ Cli.Flags.output
+        $ Cli.Flags.optimize
+        $ Cli.Flags.check_invariants
+        $ Cli.Flags.autotest)
+
   let depends options includes stdlib prefix subdir extension extra_files =
     let file = Global.input_src_file options.Global.input_src in
     let more_includes = List.map Filename.dirname (file :: extra_files) in
@@ -1548,6 +1577,7 @@ module Commands = struct
       python_cmd;
       java_cmd;
       c_cmd;
+      ruby_cmd;
       latex_cmd;
       html_cmd;
       makefile_cmd;

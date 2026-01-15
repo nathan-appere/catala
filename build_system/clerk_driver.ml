@@ -231,8 +231,8 @@ let linking_command ~build_dir ~backend ~var_bindings link_deps item target =
     close_out (open_out (tdir / "__init__.py"));
     []
   | `Ruby ->
-    (* a "linked" ruby module is a folder containing the module
-       .rb file along with the runtime and all dependencies *)
+    (* a "linked" ruby module is a folder containing the module .rb file along
+       with the runtime and all dependencies *)
     let tdir = Filename.remove_extension target in
     remove tdir;
     ensure_dir tdir;
@@ -940,7 +940,8 @@ let run_artifact config ~backend ~var_bindings ?scope src =
     let build_dir = config.Cli.options.global.build_dir in
     let base = Filename.basename (File.remove_extension src) in
     let cmd =
-      get_var var_bindings Var.ruby @ ["-r"; "./" ^ base ^ "/" ^ base ^ ".rb"; "-e"; ""]
+      get_var var_bindings Var.ruby
+      @ ["-r"; "./" ^ base ^ "/" ^ base ^ ".rb"; "-e"; ""]
     in
     let rubylib =
       String.concat ":"
@@ -964,7 +965,11 @@ let run_artifact config ~backend ~var_bindings ?scope src =
 let enable_backend =
   let open Clerk_rules in
   function
-  | `Interpret | `OCaml -> OCaml | `C -> C | `Python -> Python | `Ruby -> Ruby | `Java -> Java
+  | `Interpret | `OCaml -> OCaml
+  | `C -> C
+  | `Python -> Python
+  | `Ruby -> Ruby
+  | `Java -> Java
 
 let build_test_deps
     ~config

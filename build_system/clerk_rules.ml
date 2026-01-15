@@ -150,8 +150,7 @@ let base_bindings ~code_coverage ~autotest ~enabled_backends ~config =
     if use_default_flags then ["-O"]
     else
       List.filter
-        (function
-          | "-O" | "--optimize" -> true | _ -> false)
+        (function "-O" | "--optimize" -> true | _ -> false)
         test_flags
   in
   let catala_flags_java =
@@ -968,11 +967,7 @@ let runtime_build_statements ~config enabled_backends =
        let ruby_src = Var.(!runtime) / "ruby" in
        [
          Nj.build "phony"
-           ~inputs:
-             [
-               ruby_base -.- "rb";
-               Var.(!catala_exe);
-             ]
+           ~inputs:[ruby_base -.- "rb"; Var.(!catala_exe)]
            ~outputs:["@runtime-ruby"];
          Nj.build "copy"
            ~inputs:[ruby_src / "catala_runtime.rb"]

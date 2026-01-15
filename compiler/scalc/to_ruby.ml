@@ -25,11 +25,14 @@ let format_lit (fmt : Format.formatter) (l : lit Mark.pos) : unit =
   match Mark.remove l with
   | LBool true -> Format.pp_print_string fmt "true"
   | LBool false -> Format.pp_print_string fmt "false"
-  | LInt i -> Format.fprintf fmt "CatalaRuntime::Integer.new(%s)" (Runtime.integer_to_string i)
+  | LInt i ->
+    Format.fprintf fmt "CatalaRuntime::Integer.new(%s)"
+      (Runtime.integer_to_string i)
   | LUnit -> Format.pp_print_string fmt "CatalaRuntime::Unit.new"
   | LRat i -> Format.fprintf fmt "decimal_of_string(\"%s\")" (Q.to_string i)
   | LMoney e ->
-    Format.fprintf fmt "CatalaRuntime::Money.new(CatalaRuntime::Integer.new(%s))"
+    Format.fprintf fmt
+      "CatalaRuntime::Money.new(CatalaRuntime::Integer.new(%s))"
       (Runtime.integer_to_string (Runtime.money_to_cents e))
   | LDate d ->
     Format.fprintf fmt "Date.new(%d,%d,%d)"
@@ -103,8 +106,9 @@ let format_op (fmt : Format.formatter) (op : operator Mark.pos) : unit =
   | HandleExceptions -> Format.pp_print_string fmt "handle_exceptions"
   | FromClosureEnv | ToClosureEnv -> failwith "unimplemented"
 
-let format_uid_list (fmt : Format.formatter) (uids : Uid.MarkedString.info list)
-    : unit =
+let _format_uid_list
+    (fmt : Format.formatter)
+    (uids : Uid.MarkedString.info list) : unit =
   Format.fprintf fmt "[%a]"
     (Format.pp_print_list
        ~pp_sep:(fun fmt () -> Format.fprintf fmt ",@ ")
@@ -155,11 +159,9 @@ let ruby_keywords =
   ]
 
 let renaming =
-  Renaming.program ()
-    ~reserved:ruby_keywords
-    ~skip_constant_binders:false ~constant_binder_name:None
-    ~namespaced_fields:true ~namespaced_constrs:true ~prefix_module:false
-    ~modnames_conflict:false ~f_var:String.to_snake_case
+  Renaming.program () ~reserved:ruby_keywords ~skip_constant_binders:false
+    ~constant_binder_name:None ~namespaced_fields:true ~namespaced_constrs:true
+    ~prefix_module:false ~modnames_conflict:false ~f_var:String.to_snake_case
     ~f_struct:String.to_camel_case ~f_enum:String.to_camel_case
 
 let format_qualified
@@ -187,9 +189,9 @@ let format_enum = format_qualified (module EnumName)
 let typ_needs_parens (e : typ) : bool =
   match Mark.remove e with TArrow _ | TArray _ -> true | _ -> false
 
-let rec format_typ ctx (fmt : Format.formatter) (typ : typ) : unit =
-  let format_typ = format_typ ctx in
-  let format_typ_with_parens (fmt : Format.formatter) (t : typ) =
+let rec _format_typ ctx (fmt : Format.formatter) (typ : typ) : unit =
+  let format_typ = _format_typ ctx in
+  let _format_typ_with_parens (fmt : Format.formatter) (t : typ) =
     if typ_needs_parens t then Format.fprintf fmt "(%a)" format_typ t
     else Format.fprintf fmt "%a" format_typ t
   in
@@ -202,16 +204,14 @@ let rec format_typ ctx (fmt : Format.formatter) (typ : typ) : unit =
   | TLit TDuration -> Format.fprintf fmt "Duration"
   | TLit TBool -> Format.fprintf fmt "TrueClass"
   | TLit TPos -> Format.fprintf fmt "SourcePosition"
-  | TTuple ts ->
-    Format.fprintf fmt "Array"
+  | TTuple _ts -> Format.fprintf fmt "Array"
   | TStruct s -> format_struct ctx fmt s
   | TOption some_typ -> Format.fprintf fmt "Option[%a]" format_typ some_typ
   | TDefault t -> format_typ fmt t
   | TEnum e -> format_enum ctx fmt e
   | TAbstract t -> format_qualified (module AbstractType) ctx fmt t
-  | TArrow (t1, t2) ->
-    Format.fprintf fmt "Proc"
-  | TArray t1 -> Format.fprintf fmt "Array"
+  | TArrow (_t1, _t2) -> Format.fprintf fmt "Proc"
+  | TArray _t1 -> Format.fprintf fmt "Array"
   | TVar _ -> Format.fprintf fmt "Object"
   | TForAll tb ->
     let _v, typ = Bindlib.unmbind tb in
@@ -247,8 +247,7 @@ let rec format_expression ctx (fmt : Format.formatter) (e : expr) : unit =
     Format.fprintf fmt "Option(%a)" (format_expression ctx) e
   | EInj { e1 = e; cons; name = enum_name; _ } ->
     Format.fprintf fmt "%a.%a(%a)" (format_enum ctx) enum_name
-      EnumConstructor.format cons
-      (format_expression ctx) e
+      EnumConstructor.format cons (format_expression ctx) e
   | ETuple es ->
     Format.fprintf fmt "[%a]"
       (Format.pp_print_list
@@ -267,11 +266,10 @@ let rec format_expression ctx (fmt : Format.formatter) (e : expr) : unit =
   | EPosLit ->
     let pos = Mark.get e in
     Format.fprintf fmt
-      "@[<hov 4>SourcePosition.new(@,\
-       \"%s\",@ %d,@ %d,@ %d,@ %d,@ %a@;\
-       <0 -4>)@]" (Pos.get_file pos) (Pos.get_start_line pos)
-      (Pos.get_start_column pos) (Pos.get_end_line pos) (Pos.get_end_column pos)
-      format_string_list (Pos.get_law_info pos)
+      "@[<hov 4>SourcePosition.new(@,\"%s\",@ %d,@ %d,@ %d,@ %d,@ %a@;<0 -4>)@]"
+      (Pos.get_file pos) (Pos.get_start_line pos) (Pos.get_start_column pos)
+      (Pos.get_end_line pos) (Pos.get_end_column pos) format_string_list
+      (Pos.get_law_info pos)
   | EAppOp
       {
         op = ((HandleExceptions | Map | Filter), _) as op;
@@ -298,54 +296,56 @@ let rec format_expression ctx (fmt : Format.formatter) (e : expr) : unit =
          (format_expression ctx))
       args
   | EExternal { modname; name; _ } ->
-    Format.fprintf fmt "%a.%s" VarName.format (Mark.remove modname) (Mark.remove name)
+    Format.fprintf fmt "%a.%s" VarName.format (Mark.remove modname)
+      (Mark.remove name)
 
-let rec format_block ctx (fmt : Format.formatter) (block : block) : unit =
-  Format.pp_print_list
-    ~pp_sep:(fun fmt () -> Format.fprintf fmt "@\n")
-    (fun fmt stmt ->
-      match Mark.remove stmt with
-      | SLocalDecl { name; typ = _ } ->
-        Format.fprintf fmt "%a = nil" VarName.format (Mark.remove name)
-      | SLocalDef { name; expr; _ } | SLocalInit { name; expr; _ } ->
-        Format.fprintf fmt "%a = %a" VarName.format (Mark.remove name)
-          (format_expression ctx) expr
-      | SReturn expr ->
-        Format.fprintf fmt "return %a" (format_expression ctx) expr
-      | SAssert { expr; _ } ->
-        Format.fprintf fmt "CatalaRuntime.catala_assert(%a)"
-          (format_expression ctx) expr
-      | SIfThenElse { if_expr; then_block; else_block } ->
-        Format.fprintf fmt "@[<v>if %a@,%a@]@,@[<v>else@,%a@]@,end"
-          (format_expression ctx) if_expr
-          (format_block ctx) then_block
-          (format_block ctx) else_block
-      | SSwitch { switch_var; enum_name; switch_cases; _ } ->
-        Format.fprintf fmt "case %a@," VarName.format switch_var;
-        List.iter
-          (fun case ->
-            Format.fprintf fmt "@[<v>when %a::%a@,%a@]@,"
-              (format_enum ctx) enum_name
-              VarName.format case.payload_var_name
-              (format_block ctx) case.case_block)
-          switch_cases;
-        Format.fprintf fmt "end"
-      | SInnerFuncDef { name; func } ->
-        let { func_params; func_body; _ } = func in
-        Format.fprintf fmt "@[<v>def %a(%a)@,%a@]@,end"
-          VarName.format (Mark.remove name)
-          (Format.pp_print_list
-             ~pp_sep:(fun fmt () -> Format.fprintf fmt ",@ ")
-             (fun fmt (var, _) -> VarName.format fmt (Mark.remove var)))
-          func_params
-          (format_block ctx) func_body
-      | SFatalError { error; _ } ->
-        Format.fprintf fmt "raise RuntimeError.new(\"%s\")"
-          (Runtime.error_to_string error)
-      | SSpecialOp _ -> .
-      )
-    fmt
-    block
+let rec format_statement ctx (fmt : Format.formatter) (s : stmt Mark.pos) : unit
+    =
+  match Mark.remove s with
+  | SInnerFuncDef { name; func = { func_params; func_body; _ } } ->
+    Format.fprintf fmt "@[<v 4>def %a(%a)@,%a@]@,end" VarName.format
+      (Mark.remove name)
+      (Format.pp_print_list
+         ~pp_sep:(fun fmt () -> Format.fprintf fmt ",@ ")
+         (fun fmt (var, _) -> VarName.format fmt (Mark.remove var)))
+      func_params (format_block ctx) func_body
+  | SLocalDecl _ ->
+    assert false (* We don't need to declare variables in Ruby *)
+  | SLocalDef { name = v; expr = e; _ } | SLocalInit { name = v; expr = e; _ }
+    ->
+    Format.fprintf fmt "@[<hv 4>%a = %a@]" VarName.format (Mark.remove v)
+      (format_expression ctx) e
+  | SFatalError { pos_expr = _; error } ->
+    Format.fprintf fmt "@[<hov 4>raise CatalaRuntime::%s@]"
+      (Runtime.error_to_string error)
+  | SIfThenElse { if_expr; then_block; else_block } ->
+    Format.fprintf fmt "@[<v 4>if %a@,%a@]@,@[<v 4>else@,%a@]@,end"
+      (format_expression ctx) if_expr (format_block ctx) then_block
+      (format_block ctx) else_block
+  | SSwitch { switch_var; enum_name; switch_cases; _ } ->
+    Format.fprintf fmt "@[<v 4>case %a@," VarName.format switch_var;
+    List.iter
+      (fun case ->
+        Format.fprintf fmt "when %a::%a@,%a@," (format_enum ctx) enum_name
+          VarName.format case.payload_var_name (format_block ctx)
+          case.case_block)
+      switch_cases;
+    Format.fprintf fmt "end@]"
+  | SReturn e1 ->
+    Format.fprintf fmt "@[<hov 4>return %a@]" (format_expression ctx) e1
+  | SAssert { pos_expr; expr = e1 } ->
+    Format.fprintf fmt
+      "@[<hv 4>unless %a@,raise CatalaRuntime::AssertionFailed.new(%a)@]@,end"
+      (format_expression ctx) e1 (format_expression ctx) pos_expr
+  | SSpecialOp _ -> .
+
+and format_block ctx (fmt : Format.formatter) (b : block) : unit =
+  Format.pp_open_vbox fmt 0;
+  Format.pp_print_list (format_statement ctx) fmt
+    (List.filter
+       (fun s -> match Mark.remove s with SLocalDecl _ -> false | _ -> true)
+       b);
+  Format.pp_close_box fmt ()
 
 let format_ctx type_ordering fmt ctx =
   let is_in_type_ordering s =
@@ -368,7 +368,7 @@ let format_ctx type_ordering fmt ctx =
     (fun struct_or_enum ->
       match struct_or_enum with
       | TypeIdent.Struct s ->
-        if StructName.path s = [] then
+        if StructName.path s = [] then (
           let s_fields = StructName.Map.find s ctx.decl_ctx.ctx_structs in
           Format.fprintf fmt "@[<v>class %a@," (format_struct ctx) s;
           Format.fprintf fmt "  def initialize(%a)@,"
@@ -379,30 +379,29 @@ let format_ctx type_ordering fmt ctx =
             (StructField.Map.bindings s_fields);
           List.iter
             (fun (field_name, _) ->
-               Format.fprintf fmt "    @%a = %a@,"
-                 StructField.format field_name
-                 StructField.format field_name)
+              Format.fprintf fmt "    @%a = %a@," StructField.format field_name
+                StructField.format field_name)
             (StructField.Map.bindings s_fields);
           Format.fprintf fmt "  end@,@,";
           List.iter
             (fun (field_name, _) ->
-               Format.fprintf fmt "  attr_reader :%a@,"
-                 StructField.format field_name)
+              Format.fprintf fmt "  attr_reader :%a@," StructField.format
+                field_name)
             (StructField.Map.bindings s_fields);
-          Format.fprintf fmt "end@]@,@,"
+          Format.fprintf fmt "end@]@,@,")
       | TypeIdent.Enum e ->
-        if EnumName.path e = [] && not (EnumName.equal e Expr.option_enum) then
+        if EnumName.path e = [] && not (EnumName.equal e Expr.option_enum) then (
           let e_cases = EnumName.Map.find e ctx.decl_ctx.ctx_enums in
           Format.fprintf fmt "@[<v>module %a@," (format_enum ctx) e;
           List.iter
             (fun (case_name, _) ->
-               Format.fprintf fmt "  @[<v>def self.%a(payload)@,"
-                 EnumConstructor.format case_name;
-               Format.fprintf fmt "    { tag: :%a, payload: payload }@,"
-                 EnumConstructor.format case_name;
-               Format.fprintf fmt "  end@]@,")
+              Format.fprintf fmt "  @[<v>def self.%a(payload)@,"
+                EnumConstructor.format case_name;
+              Format.fprintf fmt "    { tag: :%a, payload: payload }@,"
+                EnumConstructor.format case_name;
+              Format.fprintf fmt "  end@]@,")
             (EnumConstructor.Map.bindings e_cases);
-          Format.fprintf fmt "end@]@,@,"
+          Format.fprintf fmt "end@]@,@,")
       | TypeIdent.Abstract t ->
         if AbstractType.path t = [] then
           Format.fprintf fmt "class %a@,end@,@," AbstractType.format t)
@@ -419,7 +418,7 @@ let format_code_item ctx fmt = function
       format_func_name var
       (Format.pp_print_list
          ~pp_sep:(fun fmt () -> Format.fprintf fmt ",@ ")
-         (fun fmt (var, typ) ->
+         (fun fmt (var, _typ) ->
            Format.fprintf fmt "%a" VarName.format (Mark.remove var)))
       func_params (format_block ctx) func_body
 
@@ -439,23 +438,23 @@ let format_program
          "# This is a template file following the expected interface and";
          "# declarations to implement the corresponding Catala module.";
          "#";
-         "# You should replace all `raise \"Not implemented\"` place-holders with your";
+         "# You should replace all `raise \"Not implemented\"` place-holders \
+          with your";
          "# implementation and rename it to remove the \".template\" suffix.";
        ]
      else
        ["# This file has been generated by the Catala compiler, do not edit!"])
-    @ [
-        "";
-        "require_relative 'catala_runtime'";
-        "";
-      ]
+    @ [""; "require_relative 'catala_runtime'"; ""]
   in
   Format.pp_print_list Format.pp_print_string fmt header;
-  List.iter
-    (fun (m, _) ->
-      Format.fprintf fmt "require_relative '%a'@," ModuleName.format
-        (ModuleName.normalise m))
-    (Program.modules_to_list ~trim_stdlib:true p.ctx.decl_ctx.ctx_modules);
+  (* Only include non-stdlib module imports for regular compilation *)
+  if not Global.options.gen_external then
+    List.iter
+      (fun (m, intf_id) ->
+        if not intf_id.is_stdlib then
+          Format.fprintf fmt "require_relative '%a'@," ModuleName.format
+            (ModuleName.normalise m))
+      (Program.modules_to_list ~trim_stdlib:true p.ctx.decl_ctx.ctx_modules);
   Format.pp_print_cut fmt ();
   format_ctx type_ordering fmt p.ctx;
   Format.pp_print_cut fmt ();

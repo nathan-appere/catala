@@ -17,7 +17,8 @@
 open Catala_utils
 open Shared_ast
 
-val format_program : File.t option -> Format.formatter -> Ast.program -> TypeIdent.t list -> unit
+val format_program :
+  File.t option -> Format.formatter -> Ast.program -> TypeIdent.t list -> unit
 (** Formats a Catala program into Ruby code *)
 
 val renaming : Renaming.t

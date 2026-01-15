@@ -131,6 +131,7 @@ let backend_src_extensions =
     Clerk_rules.C, ["c"; "h"];
     Clerk_rules.OCaml, ["ml"; "mli"];
     Clerk_rules.Python, ["py"];
+    Clerk_rules.Ruby, ["rb"];
     Clerk_rules.Java, ["java"];
     Clerk_rules.Tests, ["catala_en"; "catala_fr"; "catala_pl"];
   ]
@@ -140,6 +141,7 @@ let backend_obj_extensions =
     Clerk_rules.C, ["o"];
     Clerk_rules.OCaml, ["cmi"; "cmo"; "cmx"; "o"; "cmxs"];
     Clerk_rules.Python, [];
+    Clerk_rules.Ruby, [];
     Clerk_rules.Java, ["class"];
     Clerk_rules.Tests, [];
   ]
@@ -160,6 +162,7 @@ let backend_subdir_list =
   [
     Clerk_rules.C, "c";
     Clerk_rules.Python, "python";
+    Clerk_rules.Ruby, "ruby";
     Clerk_rules.Java, "java";
     Clerk_rules.OCaml, "ocaml";
     Clerk_rules.Tests, "";
@@ -226,6 +229,22 @@ let linking_command ~build_dir ~backend ~var_bindings link_deps item target =
       (link_deps item);
     copy_in ~src:(target -.- "py") ~dir:tdir;
     close_out (open_out (tdir / "__init__.py"));
+    []
+  | `Ruby ->
+    (* a "linked" ruby module is a folder containing the module
+       .rb file along with the runtime and all dependencies *)
+    let tdir = Filename.remove_extension target in
+    remove tdir;
+    ensure_dir tdir;
+    List.iter
+      (fun it ->
+        let src =
+          let f = Scan.target_file_name it in
+          (build_dir / dirname f / "ruby" / basename f) ^ ".rb"
+        in
+        copy_in ~src ~dir:tdir)
+      (link_deps item);
+    copy_in ~src:(target -.- "rb") ~dir:tdir;
     []
   | `Java ->
     let jar_target = target -.- "jar" in
@@ -334,6 +353,7 @@ let rules_backend = function
   | Clerk_rules.OCaml -> `OCaml
   | Clerk_rules.C -> `C
   | Clerk_rules.Python -> `Python
+  | Clerk_rules.Ruby -> `Ruby
   | Clerk_rules.Java -> `Java
   | Clerk_rules.Tests -> `Interpret
 
@@ -341,6 +361,7 @@ let string_of_backend = function
   | `OCaml -> "ocaml"
   | `C -> "c"
   | `Python -> "python"
+  | `Ruby -> "ruby"
   | `Java -> "java"
   | `Interpret -> "interpret"
 
@@ -358,6 +379,7 @@ let make_target ~build_dir ~backend item =
     | `OCaml -> (dir / "ocaml" / base) -.- "cmx"
     | `C -> (dir / "c" / base) -.- "o"
     | `Python -> (dir / "python" / base) -.- "py"
+    | `Ruby -> (dir / "ruby" / base) -.- "rb"
     | `Java -> (dir / "java" / base) -.- "class"
     | `Custom rule ->
       (dir / rule_subdir rule / base) -.- List.hd rule.Config.in_exts
@@ -370,6 +392,8 @@ let backend_runtime_targets ?(only_source = false) enabled_backends =
    else [])
   @ (if List.mem Clerk_rules.C enabled_backends then [src "@runtime-c"] else [])
   @ (if List.mem Clerk_rules.Python enabled_backends then ["@runtime-python"]
+     else [])
+  @ (if List.mem Clerk_rules.Ruby enabled_backends then ["@runtime-ruby"]
      else [])
   @
   if List.mem Clerk_rules.Java enabled_backends then [src "@runtime-java"]
@@ -639,6 +663,7 @@ let build_direct_targets
                 match ext, lastdirname t with
                 | "exe", "c" -> t, `C
                 | "exe", "python" -> t, `Python
+                | "exe", "ruby" -> t, `Ruby
                 | "jar", _ -> ensure_target_dir "java" t, `Java
                 | "exe", ("ocaml" | _) -> ensure_target_dir "ocaml" t, `OCaml
                 | _ -> assert false
@@ -729,7 +754,7 @@ let build_direct_targets
           (fun ((item, backend), _) ->
             let t = make_target ~build_dir ~backend item in
             match backend with
-            | `Java | `Python | `Custom _ -> t
+            | `Java | `Python | `Ruby | `Custom _ -> t
             | _ -> File.((remove_extension t ^ "+main") -.- File.extension t))
           exec_targets
       in
@@ -911,6 +936,23 @@ let run_artifact config ~backend ~var_bindings ?scope src =
     Message.debug "Executing artifact: 'PYTHONPATH=%s %s'..." pythonpath
       (String.concat " " cmd);
     run_command ~setenv:["PYTHONPATH", pythonpath] cmd
+  | `Ruby ->
+    let build_dir = config.Cli.options.global.build_dir in
+    let base = Filename.basename (File.remove_extension src) in
+    let cmd =
+      get_var var_bindings Var.ruby @ ["-r"; "./" ^ base ^ "/" ^ base ^ ".rb"; "-e"; ""]
+    in
+    let rubylib =
+      String.concat ":"
+        [
+          build_dir / Scan.libcatala / "ruby";
+          File.dirname src;
+          Option.value ~default:"" (Sys.getenv_opt "RUBYLIB");
+        ]
+    in
+    Message.debug "Executing artifact: 'RUBYLIB=%s %s'..." rubylib
+      (String.concat " " cmd);
+    run_command ~setenv:["RUBYLIB", rubylib] cmd
   | `Java ->
     let target_main = File.remove_extension (Filename.basename src) in
     let cmd =
@@ -922,7 +964,7 @@ let run_artifact config ~backend ~var_bindings ?scope src =
 let enable_backend =
   let open Clerk_rules in
   function
-  | `Interpret | `OCaml -> OCaml | `C -> C | `Python -> Python | `Java -> Java
+  | `Interpret | `OCaml -> OCaml | `C -> C | `Python -> Python | `Ruby -> Ruby | `Java -> Java
 
 let build_test_deps
     ~config
@@ -964,7 +1006,7 @@ let build_test_deps
     let backend =
       match backend with
       | `Interpret -> `Interpret_module
-      | (`OCaml | `C | `Python | `Java) as bk -> bk
+      | (`OCaml | `C | `Python | `Ruby | `Java) as bk -> bk
     in
     List.fold_left
       (fun acc (it, t) ->
@@ -977,7 +1019,7 @@ let build_test_deps
               String.Set.add t
               @@ String.Set.add
                    (match backend with
-                   | `Java | `Python -> t
+                   | `Java | `Python | `Ruby -> t
                    | _ -> File.(remove_extension t ^ ("+main" -.- extension t)))
                    acc
           in
@@ -1001,7 +1043,7 @@ let run_tests
     scope_input
     (test_targets, link_deps, var_bindings) =
   let build_dir = config.Cli.options.global.build_dir in
-  match (backend : [ `Interpret | `C | `OCaml | `Python | `Java ]) with
+  match (backend : [ `Interpret | `C | `OCaml | `Python | `Ruby | `Java ]) with
   | `Interpret ->
     let () =
       match scope_input, test_targets with
@@ -1028,7 +1070,7 @@ let run_tests
     let cmd = exec @ [cmd; target] @ catala_flags in
     Message.debug "Running command: '%s'..." (String.concat " " cmd);
     run_command cmd
-  | (`C | `OCaml | `Python | `Java) as backend -> (
+  | (`C | `OCaml | `Python | `Ruby | `Java) as backend -> (
     let link_cmd =
       linking_command ~build_dir ~backend ~var_bindings link_deps
     in
@@ -1194,7 +1236,7 @@ let run_clerk_test
     config
     quiet
     (clerk_targets_or_files_or_folders : string list)
-    (backend : [ `Interpret | `OCaml | `C | `Python | `Java ])
+    (backend : [ `Interpret | `OCaml | `C | `Python | `Ruby | `Java ])
     (reset_test_outputs : bool)
     verbosity
     (report_format : [ `Terminal | `JUnitXML | `VSCodeJSON ])

@@ -17,7 +17,7 @@
 
 open Catala_utils
 
-type backend = OCaml | Python | C | Java | Tests
+type backend = OCaml | Python | Ruby | C | Java | Tests
 
 val all_backends : backend list
 val backend_from_config : Clerk_config.backend -> backend
@@ -31,6 +31,7 @@ module Var : sig
   val catala_flags_ocaml : t
   val catala_flags_c : t
   val catala_flags_python : t
+  val catala_flags_ruby : t
   val catala_flags_java : t
   val ocamlc_exe : t
   val ocamlopt_exe : t
@@ -41,6 +42,7 @@ module Var : sig
   val c_flags : t
   val c_include : t
   val python : t
+  val ruby : t
   val javac : t
   val jar : t
   val java : t

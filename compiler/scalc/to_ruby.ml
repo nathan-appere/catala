@@ -424,7 +424,7 @@ let format_code_item ctx fmt = function
       func_params (format_block ctx) func_body
 
 let format_program
-    (output_file : string)
+    (_output_file : string option)
     (fmt : Format.formatter)
     (p : Ast.program)
     (type_ordering : TypeIdent.t list) : unit =

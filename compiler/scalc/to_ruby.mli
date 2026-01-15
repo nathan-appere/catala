@@ -14,9 +14,10 @@
    License for the specific language governing permissions and limitations under
    the License. *)
 
+open Catala_utils
 open Shared_ast
 
-val format_program : string -> Format.formatter -> Ast.program -> TypeIdent.t list -> unit
+val format_program : File.t option -> Format.formatter -> Ast.program -> TypeIdent.t list -> unit
 (** Formats a Catala program into Ruby code *)
 
 val renaming : Renaming.t

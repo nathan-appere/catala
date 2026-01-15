@@ -142,13 +142,14 @@ let backend =
              "ocaml", `OCaml;
              "c", `C;
              "python", `Python;
+             "ruby", `Ruby;
              "java", `Java;
            ])
         `Interpret
     & info ["backend"] ~docv:"BACKEND"
         ~doc:
           "Run the program using the given backend. $(docv) must be one of \
-           $(b,interpret), $(b,ocaml), $(b,c), $(b,python), $(b,java).")
+           $(b,interpret), $(b,ocaml), $(b,c), $(b,python), $(b,ruby), $(b,java).")
 
 let run_command =
   Arg.(

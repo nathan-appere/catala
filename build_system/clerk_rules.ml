@@ -22,13 +22,14 @@ module Poll = Clerk_poll
 
 (**{1 Building rules}*)
 
-type backend = OCaml | Python | C | Java | Tests (* | JS *)
+type backend = OCaml | Python | Ruby | C | Java | Tests (* | JS *)
 
-let all_backends = [OCaml; Python; C; Java; Tests]
+let all_backends = [OCaml; Python; Ruby; C; Java; Tests]
 
 let backend_from_config = function
   | Clerk_config.OCaml -> OCaml
   | Clerk_config.Python -> Python
+  | Clerk_config.Ruby -> Ruby
   | Clerk_config.C -> C
   | Clerk_config.Java -> Java
   | _ -> invalid_arg __FUNCTION__
@@ -57,6 +58,7 @@ module Var = struct
   let catala_flags_ocaml = make "CATALA_FLAGS_OCAML"
   let catala_flags_c = make "CATALA_FLAGS_C"
   let catala_flags_python = make "CATALA_FLAGS_PYTHON"
+  let catala_flags_ruby = make "CATALA_FLAGS_RUBY"
   let catala_flags_java = make "CATALA_FLAGS_JAVA"
   let ocamlc_exe = make "OCAMLC_EXE"
   let ocamlopt_exe = make "OCAMLOPT_EXE"
@@ -67,6 +69,7 @@ module Var = struct
   let c_flags = make "CFLAGS"
   let c_include = make "C_INCLUDE_FLAGS"
   let python = make "PYTHON"
+  let ruby = make "RUBY"
   let javac = make "JAVAC"
   let javac_flags = make "JAVAC_FLAGS"
   let jar = make "jar"
@@ -141,6 +144,16 @@ let base_bindings ~code_coverage ~autotest ~enabled_backends ~config =
           | "-O" | "--optimize" | "--closure-conversion" -> true | _ -> false)
         test_flags
   in
+  let catala_flags_ruby =
+    (if autotest then ["--autotest"] else [])
+    @
+    if use_default_flags then ["-O"]
+    else
+      List.filter
+        (function
+          | "-O" | "--optimize" -> true | _ -> false)
+        test_flags
+  in
   let catala_flags_java =
     (if autotest then ["--autotest"] else [])
     @
@@ -203,6 +216,12 @@ let base_bindings ~code_coverage ~autotest ~enabled_backends ~config =
        [
          def Var.catala_flags_python (lazy catala_flags_python);
          def Var.python (lazy ["python3"]);
+       ]
+     else [])
+  @ (if List.mem Ruby enabled_backends then
+       [
+         def Var.catala_flags_ruby (lazy catala_flags_ruby);
+         def Var.ruby (lazy ["ruby"]);
        ]
      else [])
   @ (if List.mem Java enabled_backends then
@@ -292,6 +311,12 @@ let[@ocamlformat "disable"] static_base_rules enabled_backends =
         ~command:[!catala_exe; "python"; !catala_flags; !catala_flags_python;
                   "-o"; !output; "--"; !input]
         ~description:["<catala>"; "python"; "⇒"; !output];
+    ] else []) @
+  (if List.mem Ruby enabled_backends then [
+      Nj.rule "catala-ruby"
+        ~command:[!catala_exe; "ruby"; !catala_flags; !catala_flags_ruby;
+                  "-o"; !output; "--"; !input]
+        ~description:["<catala>"; "ruby"; "⇒"; !output];
     ] else []) @
   (if List.mem Java enabled_backends then [
       Nj.rule "catala-java"
@@ -433,7 +458,7 @@ let gen_build_statements
            File.format)
         missing backend src
   in
-  let ocaml, c, python, java =
+  let ocaml, c, python, ruby, java =
     if item.extrnal then
       let ocaml =
         if not (List.mem OCaml enabled_backends) then Seq.empty
@@ -474,6 +499,17 @@ let gen_build_statements
                 ~outputs:[target ~backend:"python" "py"];
             ]
       in
+      let ruby =
+        if not (List.mem Ruby enabled_backends) then Seq.empty
+        else
+          let rb, missing = extern_src "ruby" "rb" [] in
+          check_missing "ruby" missing;
+          List.to_seq
+            [
+              Nj.build "copy" ~implicit_in:[catala_src] ~inputs:[rb]
+                ~outputs:[target ~backend:"ruby" "rb"];
+            ]
+      in
       let java =
         if not (List.mem Java enabled_backends) then Seq.empty
         else
@@ -485,7 +521,7 @@ let gen_build_statements
                 ~outputs:[target ~backend:"java" "java"];
             ]
       in
-      ocaml, c, python, java
+      ocaml, c, python, ruby, java
     else
       let inputs = [catala_src] in
       let implicit_in =
@@ -514,6 +550,9 @@ let gen_build_statements
         Seq.return
           (Nj.build "catala-python" ?vars ~inputs ~implicit_in
              ~outputs:[target ~backend:"python" "py"]),
+        Seq.return
+          (Nj.build "catala-ruby" ?vars ~inputs ~implicit_in
+             ~outputs:[target ~backend:"ruby" "rb"]),
         Seq.return
           (Nj.build "catala-java" ?vars ~inputs ~implicit_in
              ~outputs:[target ~backend:"java" "java"]) )
@@ -655,6 +694,13 @@ let gen_build_statements
                ~inputs:[modfile ~backend:"python" ".py" modname];
            ]
          else [])
+      @ (if List.mem Ruby enabled_backends then
+           [
+             Nj.build "phony"
+               ~outputs:[modname ^ "@ruby-module"]
+               ~inputs:[modfile ~backend:"ruby" ".rb" modname];
+           ]
+         else [])
       @
       if List.mem Java enabled_backends then
         [
@@ -686,6 +732,7 @@ let gen_build_statements
      else [])
     @ (if List.mem C enabled_backends then [c; List.to_seq cc] else [])
     @ (if List.mem Python enabled_backends then [python] else [])
+    @ (if List.mem Ruby enabled_backends then [ruby] else [])
     @ (if List.mem Java enabled_backends then [java; Seq.return javac] else [])
     @ if List.mem Tests enabled_backends then [List.to_seq tests] else []
   in
@@ -914,6 +961,22 @@ let runtime_build_statements ~config enabled_backends =
          Nj.build "copy"
            ~inputs:[python_src / "catala_runtime.py"]
            ~outputs:[python_base -.- "py"];
+       ]
+     else [])
+  @ (if List.mem Ruby enabled_backends then
+       let ruby_base = stdbase / "ruby" / "catala_runtime" in
+       let ruby_src = Var.(!runtime) / "ruby" in
+       [
+         Nj.build "phony"
+           ~inputs:
+             [
+               ruby_base -.- "rb";
+               Var.(!catala_exe);
+             ]
+           ~outputs:["@runtime-ruby"];
+         Nj.build "copy"
+           ~inputs:[ruby_src / "catala_runtime.rb"]
+           ~outputs:[ruby_base -.- "rb"];
        ]
      else [])
   @

@@ -218,11 +218,15 @@ backend-tests-%: $(CLERK_BIN) $(BACKEND_TESTS)
 
 backend-tests-python: BACKEND_ENV=$(PY_VENV_ACTIVATE)
 
+backend-tests-ruby:
+	@echo ">> RUNNING BACKEND TESTS FOR ruby <<"
+	@$(CLERK_BIN) test tests --exe $(CATALA_BIN) --backend ruby -c--disable-warnings
+
 validate-py-runtime: dependencies-python
 	@$(PY_VENV_ACTIVATE) MYPYPATH=$(PWD)/runtimes/python/src/catala: mypy -p catala_runtime
 	@$(PY_VENV_ACTIVATE) PYTHONPATH=$(PWD)/runtimes/python/src/catala: mypy --follow-untyped-imports stdlib/python/*
 
-backend-tests: backend-tests-ocaml backend-tests-c backend-tests-python backend-tests-java
+backend-tests: backend-tests-ocaml backend-tests-c backend-tests-python backend-tests-ruby backend-tests-java
 
 #> test					: Run interpreter tests
 test: .FORCE unit-tests
@@ -245,7 +249,7 @@ testsuite-base: .FORCE
 	done
 
 #> testsuite				: Run interpreter tests over a selection of configurations
-testsuite: unit-tests backend-tests-ocaml backend-tests-c backend-tests-python backend-tests-java
+testsuite: unit-tests backend-tests-ocaml backend-tests-c backend-tests-python backend-tests-ruby backend-tests-java
 	$(CLERK_TEST) doc
 	$(MAKE) testsuite-base
 

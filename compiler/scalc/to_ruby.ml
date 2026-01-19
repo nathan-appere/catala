@@ -246,8 +246,17 @@ let rec format_expression ctx (fmt : Format.formatter) (e : expr) : unit =
          && EnumConstructor.equal cons Expr.some_constr ->
     Format.fprintf fmt "Option(%a)" (format_expression ctx) e
   | EInj { e1 = e; cons; name = enum_name; _ } ->
-    Format.fprintf fmt "%a.%a(%a)" (format_enum ctx) enum_name
-      EnumConstructor.format cons (format_expression ctx) e
+    let e_cases = EnumName.Map.find enum_name ctx.decl_ctx.ctx_enums in
+    let cons_typ = EnumConstructor.Map.find cons e_cases in
+    let is_unit =
+      match Mark.remove cons_typ with TLit TUnit -> true | _ -> false
+    in
+    if is_unit then
+      Format.fprintf fmt "%a::%a.new" (format_enum ctx) enum_name
+        EnumConstructor.format cons
+    else
+      Format.fprintf fmt "%a::%a.new(value: %a)" (format_enum ctx) enum_name
+        EnumConstructor.format cons (format_expression ctx) e
   | ETuple es ->
     Format.fprintf fmt "[%a]"
       (Format.pp_print_list
@@ -319,17 +328,40 @@ let rec format_statement ctx (fmt : Format.formatter) (s : stmt Mark.pos) : unit
     Format.fprintf fmt "@[<hov 4>raise CatalaRuntime::%s@]"
       (Runtime.error_to_string error)
   | SIfThenElse { if_expr; then_block; else_block } ->
-    Format.fprintf fmt "@[<v 4>if %a@,%a@]@,@[<v 4>else@,%a@]@,end"
-      (format_expression ctx) if_expr (format_block ctx) then_block
-      (format_block ctx) else_block
+    let rec pr_else = function
+      | [(SIfThenElse { if_expr; then_block; else_block }, _)] ->
+        Format.fprintf fmt "@[<v 4>elsif %a@,%a@]@," (format_expression ctx)
+          if_expr (format_block ctx) then_block;
+        pr_else else_block
+      | else_block ->
+        Format.fprintf fmt "@[<v 4>else@,%a@]@,end" (format_block ctx)
+          else_block
+    in
+    Format.fprintf fmt "@[<v 4>if %a@,%a@]@," (format_expression ctx) if_expr
+      (format_block ctx) then_block;
+    pr_else else_block
   | SSwitch { switch_var; enum_name; switch_cases; _ } ->
+    let cons_map = EnumName.Map.find enum_name ctx.decl_ctx.ctx_enums in
+    let cases =
+      List.map2
+        (fun case (cons, cons_typ) -> case, cons, cons_typ)
+        switch_cases
+        (EnumConstructor.Map.bindings cons_map)
+    in
     Format.fprintf fmt "@[<v 4>case %a@," VarName.format switch_var;
     List.iter
-      (fun case ->
-        Format.fprintf fmt "when %a::%a@,%a@," (format_enum ctx) enum_name
-          VarName.format case.payload_var_name (format_block ctx)
-          case.case_block)
-      switch_cases;
+      (fun (case, cons, cons_typ) ->
+        let is_unit =
+          match Mark.remove cons_typ with TLit TUnit -> true | _ -> false
+        in
+        if is_unit then
+          Format.fprintf fmt "in %a::%a@,%a@," (format_enum ctx) enum_name
+            EnumConstructor.format cons (format_block ctx) case.case_block
+        else
+          Format.fprintf fmt "in %a::%a(value: %a)@,%a@," (format_enum ctx)
+            enum_name EnumConstructor.format cons VarName.format
+            case.payload_var_name (format_block ctx) case.case_block)
+      cases;
     Format.fprintf fmt "end@]"
   | SReturn e1 ->
     Format.fprintf fmt "@[<hov 4>return %a@]" (format_expression ctx) e1
@@ -394,12 +426,18 @@ let format_ctx type_ordering fmt ctx =
           let e_cases = EnumName.Map.find e ctx.decl_ctx.ctx_enums in
           Format.fprintf fmt "@[<v>module %a@," (format_enum ctx) e;
           List.iter
-            (fun (case_name, _) ->
-              Format.fprintf fmt "  @[<v>def self.%a(payload)@,"
-                EnumConstructor.format case_name;
-              Format.fprintf fmt "    { tag: :%a, payload: payload }@,"
-                EnumConstructor.format case_name;
-              Format.fprintf fmt "  end@]@,")
+            (fun (case_name, case_typ) ->
+              let is_unit =
+                match Mark.remove case_typ with
+                | TLit TUnit -> true
+                | _ -> false
+              in
+              if is_unit then
+                Format.fprintf fmt "  %a = Data.define@," EnumConstructor.format
+                  case_name
+              else
+                Format.fprintf fmt "  %a = Data.define(:value)@,"
+                  EnumConstructor.format case_name)
             (EnumConstructor.Map.bindings e_cases);
           Format.fprintf fmt "end@]@,@,")
       | TypeIdent.Abstract t ->

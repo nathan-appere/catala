@@ -44,6 +44,7 @@ val ocaml_runtime_dir : File.t Lazy.t
 val c_runtime_dir : File.t Lazy.t
 val python_runtime_dir : File.t Lazy.t
 val java_runtime_dir : File.t Lazy.t
+val ruby_runtime_dir : File.t Lazy.t
 
 val catala_source_tree_root : File.t option Lazy.t
 (** Set if, and only if the current build happens from within the Catala

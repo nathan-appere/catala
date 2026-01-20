@@ -152,3 +152,6 @@ let python_runtime_dir : File.t Lazy.t =
 
 let java_runtime_dir : File.t Lazy.t =
   lazy File.(Lazy.force runtime_dir / "java")
+
+let ruby_runtime_dir : File.t Lazy.t =
+  lazy File.(Lazy.force runtime_dir / "ruby")

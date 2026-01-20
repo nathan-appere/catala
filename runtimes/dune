@@ -1,7 +1,7 @@
 (documentation
  (package catala))
 
-(dirs jsoo ocaml python java r rescript c)
+(dirs jsoo ocaml python java r rescript c ruby)
 
 ; Installation is done as source under catala lib directory
 ; For dev version this makes it easy to install the proper runtime with just
@@ -33,6 +33,13 @@
 (install
  (source_trees
   (java as runtime/java))
+ (section lib))
+
+; Ruby runtime
+
+(install
+ (source_trees
+  (ruby as runtime/ruby))
  (section lib))
 
 ;; ; Rescript runtime -- disabled
